@@ -18,6 +18,8 @@ try {
 
   await page.setViewport({ width: 1240, height: 800 });
   await page.goto(BASE, { waitUntil: "networkidle2" });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: "networkidle2" });
   await page.click("#demo");
   await wait(700);
 
