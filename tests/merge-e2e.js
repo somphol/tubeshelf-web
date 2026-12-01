@@ -51,8 +51,10 @@ try {
 
   await page.setViewport({ width: 1240, height: 800 });
   await page.goto(BASE, { waitUntil: "networkidle2" });
+  assert.equal(await page.$eval("#merge", (node) => node.disabled), true, "Merge with is disabled before a shelf is open");
   await page.click("#demo");
   await wait(700);
+  assert.equal(await page.$eval("#merge", (node) => node.disabled), false, "Merge with enables once a shelf is open");
 
   const storeValue = (expression) =>
     page.evaluate((code) => Function(`return (${code})`)(), expression);
@@ -192,6 +194,18 @@ try {
     true
   );
   assert.equal(await storeValue("window.__tubeshelfTest.state.store.dirty"), true, "a merge marks the shelf edited");
+
+  const chooserAgain = page.waitForFileChooser();
+  await page.click("#merge");
+  const again = await chooserAgain;
+  await again.accept([extraFile]);
+  await wait(900);
+  assert.equal(await page.$eval("#reconcile-modal", (node) => node.hidden), true, "re-merging the same file needs no review");
+  assert.equal(
+    await storeValue("window.__tubeshelfTest.state.store.videos.length"),
+    videosBefore + 1,
+    "the topbar Merge with… action opens the merge picker and leaves the shelf alone"
+  );
 
   assert.deepEqual(errors, [], "no page errors");
   console.log(JSON.stringify({ summary, errors }, null, 2));

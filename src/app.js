@@ -380,6 +380,7 @@ function loadText(text, name, { draft = false, dirty = false, restoreView = fals
     $("#landing").hidden = true;
     $("#main").hidden = false;
     $("#add").disabled = false;
+    $("#merge").disabled = false;
     $("#export").disabled = false;
     if (restoreView) applySavedView();
     renderAll();
@@ -3862,6 +3863,11 @@ $("#open").addEventListener("click", () => {
   }
 });
 $("#choose").addEventListener("click", () => pickComputerFile("open"));
+$("#merge").addEventListener("click", () => {
+  if (!state.store) return;
+  if (configured()) openDrivePanel("merge");
+  else pickComputerFile("merge");
+});
 $("#demo").addEventListener("click", loadDemo);
 $("#add").addEventListener("click", openAdd);
 $("#drive").addEventListener("click", () => openDrivePanel("manage"));
@@ -4050,6 +4056,7 @@ function showLanding() {
   $("#landing").hidden = false;
   $("#file-meta").replaceChildren();
   $("#add").disabled = true;
+  $("#merge").disabled = true;
   $("#export").disabled = true;
   $("#undo").disabled = true;
   applySidebarState();

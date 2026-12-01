@@ -37,8 +37,10 @@ Implemented and manually verified on 2026-11-15:
   base is stored with the draft.
 - Explicit **Merge a backup…** in Backups (and **Merge** on recent Drive and
   folder files) combines a file with the open shelf at any time, including a
-  clean shelf. Newer files merge against the loaded base; older or undated files
-  merge as a union so nothing is deleted.
+  clean shelf. The topbar **Merge with…** button is the shortcut: it opens the
+  Backups panel when Drive is configured, else the file picker, and stays
+  disabled until a shelf is open. Newer files merge against the loaded base;
+  older or undated files merge as a union so nothing is deleted.
 - Slide deck: click a card or **Present** from the header; arrow keys, Home/End,
   wheel and filmstrip; tags filter, Edit/Play actions, Esc returns. Left-click is
   a slide; right-click opens Show slide / Edit categories / YouTube. The channel
@@ -255,10 +257,13 @@ Flow: `parseBackup → createStore → render → mutate → scheduleDraft/expor
   autosaves do not move it. It is persisted as `baseText` beside the draft so a
   reload keeps the common ancestor. Old drafts without `baseText` fall back to a
   conservative two-way review (every difference is a conflict).
-- **An explicit merge is always available and never replaces.** **Backups → Merge
-  a backup…** (`pickComputerFile("merge")` → `loadFile(..., { merge: true })`),
-  plus **Merge** on recent Drive and folder rows, call `mergeIncoming`. It skips
-  the "no edits, so just load" shortcut and the same-file shortcut still applies.
+- **An explicit merge is always available and never replaces.** The topbar
+  **Merge with…** (`#merge`), **Backups → Merge a backup…**
+  (`pickComputerFile("merge")` → `loadFile(..., { merge: true })`), and **Merge**
+  on recent Drive and folder rows call `mergeIncoming`. It skips the "no edits,
+  so just load" shortcut; the same-file shortcut still applies. `#merge` is
+  disabled on the landing and enabled by `loadText`; it opens the Backups panel
+  when Drive is configured, else the picker, mirroring **Open…**.
   The ancestor comes from `mergeBaseFor` (in `merge.js`): `state.base` only when
   the incoming `exportedAt` is newer than `state.baseExportedAt`, otherwise `null`.
   An older or undated file therefore merges as a union — videos and courses are
@@ -279,6 +284,10 @@ Flow: `parseBackup → createStore → render → mutate → scheduleDraft/expor
   the mobile filter strip. When hidden, `#main` must switch to a single
   `minmax(0, 1fr)` column and place `#content` in it: `0 1fr` lets the content
   auto-place in the dead 0 px column and leaves the grid at 250 px.
+- **The topbar wraps on phones.** At `max-width: 600px` `.topbar` and
+  `.topbar-actions` wrap, so **Merge with…** and **Export backup** stay reachable
+  without a horizontal page scroll. The six-action bar does not fit one 390 px
+  row; do not remove the wrap without removing buttons.
 - **The web version is source, not generated.** `src/version.js`, `package.json`
   and the `index.html` fallback must match; `tests/version.test.js` enforces the
   JS/package pair and the HTML fallback. Bump it with UI changes.

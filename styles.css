@@ -477,7 +477,8 @@ code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
 
 
 @media (max-width: 600px) {
-  .topbar { gap: 8px; padding: 8px 10px; }
+  .topbar { gap: 8px; padding: 8px 10px; flex-wrap: wrap; }
+  .topbar-actions { flex-wrap: wrap; justify-content: flex-end; }
   .brand .badge { display: none; }
   .version { font-size: 9px; }
   .file-meta { display: none; }
