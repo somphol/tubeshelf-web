@@ -78,7 +78,7 @@ import {
   folderRetentionVictims,
   latestBackup,
 } from "./folder.js";
-import { mergeShelves, resolveMerge, shelfFingerprint } from "./merge.js";
+import { mergeBaseFor, mergeShelves, resolveMerge, shelfFingerprint } from "./merge.js";
 import { buildGraph } from "./graph.js";
 import { mountGraph } from "./graph-view.js";
 import {
@@ -138,6 +138,7 @@ const state = {
   draftAt: null,
   base: null,
   baseText: null,
+  baseExportedAt: null,
   merge: null,
   drive: {
     settings: loadDriveSettings(),
@@ -327,6 +328,11 @@ function checkpointBase(text) {
   if (!state.store) return;
   state.base = cloneShelf(shelfFromStore(state.store));
   state.baseText = text;
+  try {
+    state.baseExportedAt = parseBackup(text).exportedAt;
+  } catch {
+    state.baseExportedAt = null;
+  }
 }
 
 function loadText(text, name, { draft = false, dirty = false, restoreView = false, baseText = null } = {}) {
@@ -341,18 +347,23 @@ function loadText(text, name, { draft = false, dirty = false, restoreView = fals
     if (!draft) {
       state.base = cloneShelf(shelfFromParsed(parsed));
       state.baseText = text;
+      state.baseExportedAt = parsed.exportedAt;
     } else if (baseText) {
       try {
-        state.base = cloneShelf(shelfFromParsed(parseBackup(baseText)));
+        const parsedBase = parseBackup(baseText);
+        state.base = cloneShelf(shelfFromParsed(parsedBase));
         state.baseText = baseText;
+        state.baseExportedAt = parsedBase.exportedAt;
       } catch {
         state.base = null;
         state.baseText = null;
+        state.baseExportedAt = null;
       }
     } else {
       // Older drafts have no common ancestor; treat every difference as a conflict.
       state.base = null;
       state.baseText = null;
+      state.baseExportedAt = null;
     }
     if (draft && dirty) {
       state.store.dirty = true;
@@ -381,21 +392,51 @@ function loadText(text, name, { draft = false, dirty = false, restoreView = fals
   }
 }
 
-async function loadFile(file) {
+/** "open" replaces a clean shelf; "merge" always combines the picked file in. */
+let fileIntent = "open";
+
+function pickComputerFile(intent = "open") {
+  fileIntent = intent;
+  $("#file").click();
+}
+
+async function loadFile(file, { merge = false } = {}) {
   if (!file) return;
   if (file.size > 32 * 1024 * 1024) {
     toast("That file is larger than 32 MB.");
     return;
   }
-  openIncoming(await file.text(), file.name);
+  openIncoming(await file.text(), file.name, { merge });
 }
 
 function loadDemo() {
   loadText(JSON.stringify(demoBackup), "demo-shelf.json");
 }
 
-/* ---------- merging an opened backup ---------- */
-function openIncoming(text, name) {
+/* ---------- merging a backup ---------- */
+/**
+ * Merge a picked file into the open shelf. Unlike opening, this never replaces:
+ * it keeps this shelf, adds what the backup has, and asks about differences.
+ */
+function mergeIncoming(parsed, text, name) {
+  const current = shelfFromStore(state.store);
+  const incoming = shelfFromParsed(parsed);
+  const base = mergeBaseFor(state.base, state.baseExportedAt, parsed.exportedAt);
+  const result = mergeShelves(base, current, incoming);
+  const changed = result.stats.added + result.stats.updated + result.stats.deleted;
+  if (!changed && !result.conflicts.length) {
+    toast("That backup has no changes to merge.");
+    return "none";
+  }
+  if (!result.conflicts.length) {
+    applyMergedShelf(result.shelf, name, result.stats);
+    return "merged";
+  }
+  openReconcile(result, text, name);
+  return "review";
+}
+
+function openIncoming(text, name, { merge = false } = {}) {
   let parsed;
   try {
     parsed = parseBackup(text);
@@ -403,12 +444,23 @@ function openIncoming(text, name) {
     toast(error.message || "That file could not be read.");
     return "none";
   }
-  if (!state.store || !state.store.dirty) {
+  if (!state.store) {
     loadText(text, name);
     return "opened";
   }
   const current = shelfFromStore(state.store);
   const incoming = shelfFromParsed(parsed);
+  if (merge) {
+    if (shelfFingerprint(current) === shelfFingerprint(incoming)) {
+      toast("That backup matches this shelf.");
+      return "none";
+    }
+    return mergeIncoming(parsed, text, name);
+  }
+  if (!state.store.dirty) {
+    loadText(text, name);
+    return "opened";
+  }
   if (shelfFingerprint(current) === shelfFingerprint(incoming)) {
     toast("That backup matches this shelf.");
     return "none";
@@ -2970,11 +3022,11 @@ async function openLatestFolder() {
   }
 }
 
-async function openFolderFile(file) {
+async function openFolderFile(file, { merge = false } = {}) {
   if (!(await ensureFolder(true))) return;
   try {
     const text = await readText(file.entry);
-    const outcome = openIncoming(text, file.name);
+    const outcome = openIncoming(text, file.name, { merge });
     if (outcome !== "none") closeModal("#drive-modal");
   } catch (error) {
     toast(error.message);
@@ -3062,7 +3114,11 @@ function folderSection() {
       list.append(el("div", { class: "drive-row" },
         el("span", { class: "name", text: file.name }),
         el("span", { class: "when", text: new Date(file.lastModified).toLocaleString() }),
-        el("button", { class: "button", onclick: () => openFolderFile(file) }, "Open")
+        el("button", { class: "button", onclick: () => openFolderFile(file) }, "Open"),
+        el("button", {
+          class: "button",
+          onclick: () => openFolderFile(file, { merge: true }),
+        }, "Merge")
       ));
     }
     section.append(list);
@@ -3339,10 +3395,10 @@ async function openLatestDrive() {
   }
 }
 
-async function openDriveFile(file) {
+async function openDriveFile(file, { merge = false } = {}) {
   try {
     const text = await driveClient().download(file.id);
-    const outcome = openIncoming(text, file.name);
+    const outcome = openIncoming(text, file.name, { merge });
     if (outcome === "opened" || outcome === "merged") {
       state.drive.lastAutoSaveAt = Date.now();
       saveDriveState({ lastAutoSaveAt: state.drive.lastAutoSaveAt });
@@ -3680,11 +3736,20 @@ function renderDriveBody() {
     }, "Snapshot now") : null,
     el("button", {
       class: "button",
+      id: "drive-open-file",
       onclick: () => {
         closeModal("#drive-modal");
-        $("#file").click();
+        pickComputerFile("open");
       },
-    }, "From this computer…")
+    }, "From this computer…"),
+    state.store ? el("button", {
+      class: "button",
+      id: "drive-merge-file",
+      onclick: () => {
+        closeModal("#drive-modal");
+        pickComputerFile("merge");
+      },
+    }, "Merge a backup…") : null
   ));
 
   if (isConnected && state.drive.files.length) {
@@ -3694,7 +3759,11 @@ function renderDriveBody() {
       list.append(el("div", { class: "drive-row" },
         el("span", { class: "name", text: file.name }),
         el("span", { class: "when", text: new Date(file.modifiedTime).toLocaleString() }),
-        el("button", { class: "button", onclick: () => openDriveFile(file) }, "Open")
+        el("button", { class: "button", onclick: () => openDriveFile(file) }, "Open"),
+        el("button", {
+          class: "button",
+          onclick: () => openDriveFile(file, { merge: true }),
+        }, "Merge")
       ));
     }
     body.append(list);
@@ -3792,7 +3861,7 @@ $("#open").addEventListener("click", () => {
     $("#file").click();
   }
 });
-$("#choose").addEventListener("click", () => $("#file").click());
+$("#choose").addEventListener("click", () => pickComputerFile("open"));
 $("#demo").addEventListener("click", loadDemo);
 $("#add").addEventListener("click", openAdd);
 $("#drive").addEventListener("click", () => openDrivePanel("manage"));
@@ -3812,7 +3881,9 @@ $("#undo").addEventListener("click", undoLast);
 $("#export").addEventListener("click", exportBackup);
 $("#file").addEventListener("change", (event) => {
   const file = event.target.files?.[0];
-  loadFile(file);
+  const intent = fileIntent;
+  fileIntent = "open";
+  loadFile(file, { merge: intent === "merge" });
   event.target.value = "";
 });
 
@@ -3967,6 +4038,7 @@ function showLanding() {
   state.store = null;
   state.base = null;
   state.baseText = null;
+  state.baseExportedAt = null;
   closeCourse();
   closePlaylistImport();
   closeReconcile();

@@ -35,7 +35,12 @@ npm run test:e2e:merge
 It edits the demo note and adds a category, opens a backup that changed both plus
 a favorite-only change, resolves the two differences one at a time, checks the
 merge is one undo step, reloads to prove the base survived the draft, confirms a
-non-conflicting backup applies without a modal, and checks the panel at 390 px.
+non-conflicting backup applies without a modal, checks the panel at 390 px, and
+uses **Backups → Merge a backup…** on a clean shelf to prove a picked file is
+added instead of replacing it.
+
+Also verify by hand that **Merge** on a recent Drive or folder row merges that
+file, and that merging an older file keeps videos it never had.
 
 For clipboard autofill (stubbed clipboard and oEmbed):
 

@@ -266,6 +266,22 @@ function mapBy(list, key) {
 }
 
 /**
+ * Pick the common ancestor for an explicit merge.
+ *
+ * A backup that is not newer than the loaded base cannot be its descendant, so
+ * treating `base` as the ancestor would read every video added since as a
+ * deletion. Fall back to a union merge (no deletions, differences are asked).
+ * Unknown timestamps also fall back, because guessing can only lose videos.
+ */
+export function mergeBaseFor(base, baseExportedAt, incomingExportedAt) {
+  if (!base) return null;
+  const baseAt = Date.parse(baseExportedAt || "");
+  const incomingAt = Date.parse(incomingExportedAt || "");
+  if (!Number.isFinite(baseAt) || !Number.isFinite(incomingAt)) return null;
+  return incomingAt > baseAt ? base : null;
+}
+
+/**
  * Merge `theirs` into `mine` using `base` as the common ancestor.
  * Returns the default-merged shelf plus conflict groups for the review UI.
  */

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mergeShelves, resolveMerge, shelfFingerprint } from "../src/merge.js";
+import { mergeBaseFor, mergeShelves, resolveMerge, shelfFingerprint } from "../src/merge.js";
 
 const video = (youtubeID, overrides = {}) => ({
   youtubeID,
@@ -220,4 +220,42 @@ test("fingerprints ignore display order of categories", () => {
   const left = shelf([video("a", { tags: ["Math", "Calculus"] })]);
   const right = shelf([video("a", { tags: ["Calculus", "Math"] })]);
   assert.equal(shelfFingerprint(left), shelfFingerprint(right));
+});
+
+test("an explicit merge only trusts a newer backup as a descendant", () => {
+  const base = shelf([video("a"), video("b")]);
+  assert.equal(
+    mergeBaseFor(base, "2026-11-19T10:00:00Z", "2026-11-20T10:00:00Z"),
+    base,
+    "a newer backup uses the stored base"
+  );
+  assert.equal(
+    mergeBaseFor(base, "2026-11-20T10:00:00Z", "2026-11-20T10:00:00Z"),
+    null,
+    "an equally old backup cannot be a descendant"
+  );
+  assert.equal(
+    mergeBaseFor(base, "2026-11-20T10:00:00Z", "2026-11-19T10:00:00Z"),
+    null,
+    "an older backup merges as a union"
+  );
+  assert.equal(
+    mergeBaseFor(base, null, "2026-11-20T10:00:00Z"),
+    null,
+    "unknown timestamps merge as a union"
+  );
+  assert.equal(mergeBaseFor(null, "2026-11-19T10:00:00Z", "2026-11-20T10:00:00Z"), null);
+});
+
+test("merging an older backup keeps videos it never had", () => {
+  const base = shelf([video("a"), video("b", { note: "recent" })]);
+  const mine = shelf([video("a"), video("b", { note: "recent" })]);
+  const older = shelf([video("a", { tags: ["Old"] })]);
+
+  const ancestor = mergeBaseFor(base, "2026-11-20T10:00:00Z", "2026-11-19T10:00:00Z");
+  const result = mergeShelves(ancestor, mine, older);
+  assert.deepEqual(result.shelf.videos.map((item) => item.youtubeID), ["a", "b"]);
+  assert.equal(result.stats.deleted, 0);
+  assert.deepEqual(result.shelf.videos[0].tags, ["Old"]);
+  assert.equal(result.shelf.videos[1].note, "recent");
 });

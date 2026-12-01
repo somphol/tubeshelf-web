@@ -25,6 +25,18 @@ const cleanFile = fixture("/tmp/tubeshelf-merge-clean.json", (backup) => {
   backup.library.videos.find((item) => item.youtubeID === "jNQXAC9IVRw").isFavorite = true;
 });
 
+const extraFile = fixture("/tmp/tubeshelf-merge-extra.json", (backup) => {
+  backup.exportedAt = "2026-11-15T12:00:00Z";
+  backup.library.videos.push({
+    youtubeID: "M7lc1UVf-VE",
+    title: "YouTube Player API demo",
+    channel: "YouTube Developers",
+    tags: ["Film & Video"],
+    addedAt: "2026-11-15T10:00:00Z",
+    watchStatus: "unwatched",
+  });
+});
+
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: "new" });
 try {
   const page = await browser.newPage();
@@ -158,6 +170,28 @@ try {
   assert.equal(await page.$eval("#reconcile-modal", (node) => node.hidden), true, "replace closes the modal");
   assert.equal(await storeValue('window.__tubeshelfTest.state.store.videos.find(v => v.youtubeID === "VEtU4Co08yY").note'), "backup note");
   assert.equal(await storeValue("window.__tubeshelfTest.state.store.dirty"), false);
+
+  await page.setViewport({ width: 1240, height: 800 });
+  const videosBefore = await storeValue("window.__tubeshelfTest.state.store.videos.length");
+  await page.click("#drive");
+  await page.waitForSelector("#drive-modal:not([hidden])", { timeout: 5000 });
+  const chooserPromise = page.waitForFileChooser();
+  await page.click("#drive-merge-file");
+  const chooser = await chooserPromise;
+  await chooser.accept([extraFile]);
+  await wait(1000);
+  assert.equal(await page.$eval("#reconcile-modal", (node) => node.hidden), true, "additions merge without review");
+  assert.equal(await page.$eval("#drive-modal", (node) => node.hidden), true, "the Backups panel closes after a merge");
+  assert.equal(
+    await storeValue("window.__tubeshelfTest.state.store.videos.length"),
+    videosBefore + 1,
+    "the merge adds the backup's new video instead of replacing the shelf"
+  );
+  assert.equal(
+    await storeValue('Boolean(window.__tubeshelfTest.state.store.videos.find(v => v.youtubeID === "M7lc1UVf-VE"))'),
+    true
+  );
+  assert.equal(await storeValue("window.__tubeshelfTest.state.store.dirty"), true, "a merge marks the shelf edited");
 
   assert.deepEqual(errors, [], "no page errors");
   console.log(JSON.stringify({ summary, errors }, null, 2));

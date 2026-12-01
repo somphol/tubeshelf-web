@@ -35,6 +35,10 @@ Implemented and manually verified on 2026-11-15:
   applied, conflicts are resolved one difference at a time (Keep this browser /
   Use the backup / Keep both, with Back), and the merge is one undo step. The
   base is stored with the draft.
+- Explicit **Merge a backup…** in Backups (and **Merge** on recent Drive and
+  folder files) combines a file with the open shelf at any time, including a
+  clean shelf. Newer files merge against the loaded base; older or undated files
+  merge as a union so nothing is deleted.
 - Slide deck: click a card or **Present** from the header; arrow keys, Home/End,
   wheel and filmstrip; tags filter, Edit/Play actions, Esc returns. Left-click is
   a slide; right-click opens Show slide / Edit categories / YouTube. The channel
@@ -49,7 +53,7 @@ Implemented and manually verified on 2026-11-15:
 - Existing-category chips and type-ahead in the editor/add sheet; learned
   keyword profiles from the person's own filing and channel affinity.
 - A new video with no category requires confirmation before it becomes Unsorted.
-- 75 unit tests; manual E2E notes in [tests/E2E.md](tests/E2E.md).
+- 77 unit tests; manual E2E notes in [tests/E2E.md](tests/E2E.md).
 
 Not implemented: live OAuth verification (no credentials in the repo), course
 editing, bulk selection, in-place file save, redo UI, AI tagging.
@@ -57,7 +61,7 @@ editing, bulk selection, in-place file save, redo UI, AI tagging.
 ## Commands
 
 ```bash
-npm test                           # 75 unit tests (dev-only puppeteer dependency)
+npm test                           # 77 unit tests (dev-only puppeteer dependency)
 python3 -m http.server 8770        # ES modules need http://
 open http://localhost:8770/
 npm run test:e2e                   # fake Google OAuth + Drive, server must be running
@@ -251,6 +255,16 @@ Flow: `parseBackup → createStore → render → mutate → scheduleDraft/expor
   autosaves do not move it. It is persisted as `baseText` beside the draft so a
   reload keeps the common ancestor. Old drafts without `baseText` fall back to a
   conservative two-way review (every difference is a conflict).
+- **An explicit merge is always available and never replaces.** **Backups → Merge
+  a backup…** (`pickComputerFile("merge")` → `loadFile(..., { merge: true })`),
+  plus **Merge** on recent Drive and folder rows, call `mergeIncoming`. It skips
+  the "no edits, so just load" shortcut and the same-file shortcut still applies.
+  The ancestor comes from `mergeBaseFor` (in `merge.js`): `state.base` only when
+  the incoming `exportedAt` is newer than `state.baseExportedAt`, otherwise `null`.
+  An older or undated file therefore merges as a union — videos and courses are
+  added and never deleted, and differing fields are asked — which prevents the
+  3-way "deletion" reading of a file that simply predates the shelf. Do not make
+  an older file delete rows; do not merge without a review when fields differ.
 - **Search re-renders must restore focus and caret.** Both `#search` and
   `#sidebar-search` rebuild their input on every input event. Capture
   `selectionStart/End`, render, then focus the new node and call
@@ -338,6 +352,10 @@ Read [PLAN.md](PLAN.md) for the full design. Summary:
 - Course/playlist merge is whole-record only; chapters are not merged field by
   field. Local hourly snapshots still use the replace confirmation, not the merge
   review.
+- An explicit merge only distinguishes "older" from "newer" by `exportedAt`.
+  A newer backup from an unrelated shelf still uses the stored base, so its
+  deletions can apply automatically; only older or undated files are union-merged.
+  Files are merged one at a time, and a drop on the window still opens.
 - The draft now stores `text` and `baseText`, roughly doubling its IndexedDB
   footprint for large shelves. The 32 MB file cap still applies.
 - The app has no automated browser test; use [tests/E2E.md](tests/E2E.md).

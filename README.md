@@ -74,6 +74,13 @@ start editing.
   are reviewed one at a time: **Keep this browser / Use the backup / Keep both**,
   with **Back** to revisit the last choice. Merge enables when none are left; the
   merge is one undo step and the common base survives a reload.
+- **Merge a backup into the shelf at any time:** **Backups → Merge a backup…**,
+  or **Merge** beside a recent Drive or folder file, combines a backup with the
+  open shelf instead of replacing it — no unsaved edits required. A newer backup
+  is merged against the loaded base, so its changes apply without prompting; an
+  older or differently dated file is merged as a union: videos are added and
+  never deleted, and differing fields are asked one at a time. The merge is one
+  undo step.
 - **Quick backup:** one click saves a timestamped `-web.json` straight to the
   selected Google Drive folder, or to Drive when connected. It appears only when
   a destination is set up; otherwise use **Export backup**.
@@ -125,7 +132,7 @@ IndexedDB holds the local copy and snapshots; clearing site data removes them.
   app's schema; preserve unknown fields).
 - Handoff: [AGENTS.md](AGENTS.md) — architecture, decisions, gaps, Drive plan.
 - Plan: [PLAN.md](PLAN.md).
-- Tests: `npm test` (75 tests); browser proof: `npm run test:e2e` (fake Google
+- Tests: `npm test` (77 tests); browser proof: `npm run test:e2e` (fake Google
   OAuth + Drive, no credentials), `npm run test:e2e:folder` (no-OAuth folder),
   `npm run test:e2e:clipboard` (clipboard autofill), `npm run test:e2e:duplicate`
   (existing card + category update), `npm run test:e2e:course` (catalog, ticks,
