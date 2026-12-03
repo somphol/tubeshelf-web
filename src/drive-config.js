@@ -6,7 +6,7 @@
 // origin and http://localhost:8770 → paste the client ID here. API key is only
 // needed if you switch the default mode to "picker".
 export const DRIVE_DEFAULTS = {
-  clientId: "",
+  clientId: "603489221004-mfun3lpfl9domlbbdrfq80bg0ash10r5.apps.googleusercontent.com",
   apiKey: "",
   mode: "full", // "full" = automatic folder, "picker" = least access
   folderName: "TubeShelf Backups",

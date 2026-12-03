@@ -4,13 +4,15 @@ Google Drive is optional. It lets the web editor **open the newest backup from
 Drive** and **save edits back to the same folder**, so Drive for Desktop delivers
 them to the Mac. Local files and local snapshots work without it.
 
-The app ships no credentials. **Recommended for ease:** the app owner creates one
-OAuth client and puts its public client ID in `src/drive-config.js`. End users then
-only see **Sign in with Google** — no fields, no Google Cloud setup. No server is
-involved.
+The repo ships one public OAuth client ID in `src/drive-config.js`. It is an
+identifier, not a secret; the consent and token belong to each signed-in user.
+End users then only see **Sign in with Google** — no fields, no Google Cloud
+setup. No server is involved.
 
-If the app has no default client (or a user wants their own project), the
-Backups panel exposes an **Advanced** section with the client ID/API key fields.
+To use your own Google Cloud project (or if the shipped client is unavailable),
+replace the client ID in `src/drive-config.js`, or open **Backups → Advanced** and
+paste a client ID there. Authorize `http://localhost:8770` and
+`https://somphol.github.io` as JavaScript origins; no redirect URI is needed.
 
 
 ## Google Drive for Desktop (no OAuth)

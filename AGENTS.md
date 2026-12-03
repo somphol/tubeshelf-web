@@ -57,8 +57,9 @@ Implemented and manually verified on 2026-11-15:
 - A new video with no category requires confirmation before it becomes Unsorted.
 - 77 unit tests; manual E2E notes in [tests/E2E.md](tests/E2E.md).
 
-Not implemented: live OAuth verification (no credentials in the repo), course
-editing, bulk selection, in-place file save, redo UI, AI tagging.
+Not implemented: live OAuth verification (the shipped client ID has not been
+exercised from a real account here), course editing, bulk selection, in-place
+file save, redo UI, AI tagging.
 
 ## Commands
 
@@ -102,8 +103,9 @@ reason; the value is that the whole app is auditable in one sitting.
   helpers (names, retention, multipart) are unit-tested; the OAuth round-trip is
   not.
 - `src/drive-config.js` — public default OAuth client ID/API key and the default
-  mode; empty in the repo. The owner fills it once so end users only see
-  “Sign in with Google”. Never put a client secret here; token flow has none.
+  mode; one client is filled in. It is a public identifier, not a secret: end
+  users only see “Sign in with Google”. Replace it to run your own project.
+  Never put a client secret here; the token flow has none.
 - `src/folder.js` — File System Access folder backend (choose/list/read/write/
   retention). No OAuth, no Cloud project.
 - `src/graph.js` — pure category graph (nodes, weighted shared-video links, degree
@@ -140,8 +142,9 @@ Flow: `parseBackup → createStore → render → mutate → scheduleDraft/expor
   Never commit a secret — there is none.
 - **Drive is optional and never required.** When configured, the landing starts
   with **Open from Google Drive**; **From this computer…** is always beside it. A
-  local copy/snapshot path works with no Google account. The app ships no OAuth
-  credentials; each user creates a client. Setup lives in [DRIVE.md](DRIVE.md).
+  local copy/snapshot path works with no Google account. The repo ships one
+  public client ID; each user still consents with their own Google account and
+  tokens stay per user. Setup lives in [DRIVE.md](DRIVE.md).
 - **Reuse the Mac's Drive folder.** The intended loop is Google Drive for Desktop
   on the Mac, the Mac app's *Back up to Drive* writing
   `My Drive/TubeShelf Backups`, and this app in Automatic mode using the same
@@ -330,9 +333,9 @@ Read [PLAN.md](PLAN.md) for the full design. Summary:
 
 ## Known issues
 
-- **Live Drive OAuth is not verified in this repo.** There are no credentials, so
-  only the transport is unit-tested. Verify with a real Google Cloud project using
-  [DRIVE.md](DRIVE.md) before relying on it.
+- **Live Drive OAuth is not verified in this checkout.** The shipped client ID
+  has not been exercised against a real account here; only the transport is
+  unit-tested. Verify with [DRIVE.md](DRIVE.md) before relying on it.
 - **Picker folder creation is uncertain.** `drive.file` may refuse to create a new
   file in a picked folder. The UI reports it and suggests Automatic; the in-place
   fallback is not implemented.
