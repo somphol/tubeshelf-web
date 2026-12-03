@@ -94,27 +94,32 @@ export function retentionVictims(files, keep = 24) {
 }
 
 export const AUTO_SAVE_INTERVAL = 60 * 60 * 1000;
+/** Cloud autosave waits for edits to settle before writing a timestamped file. */
+export const AUTO_SAVE_QUIET = 5 * 60 * 1000;
 
 /**
- * Decide the hourly work. Cloud wins when Drive is ready; a failed cloud save
- * can still fall back to a local snapshot. A healthy Drive that is not due yet
- * does not create a duplicate local snapshot.
+ * Decide autosave work. Cloud (Drive or folder) writes once the shelf has been
+ * quiet for `quiet` after the last edit, so a burst of edits becomes one file.
+ * Local fallback snapshots stay hourly and only when Drive cannot take the
+ * write. A clean shelf never writes.
  */
 export function autoSavePlan({
   now,
   dirty,
   driveReady,
-  lastCloudAt = 0,
+  lastEditAt = 0,
   lastLocalAt = 0,
   revision = 0,
   lastRevision = -1,
+  quiet = AUTO_SAVE_QUIET,
   interval = AUTO_SAVE_INTERVAL,
 }) {
   if (!dirty) return { cloudDue: false, localDue: false, localFallbackDue: false };
+  // 0 means the edits came from a restored draft, so there is no quieter moment.
+  const settled = !lastEditAt || now - lastEditAt >= quiet;
   const localFallbackDue = now - lastLocalAt >= interval && revision !== lastRevision;
-  const cloudDue = Boolean(driveReady && now - lastCloudAt >= interval);
   return {
-    cloudDue,
+    cloudDue: Boolean(driveReady && settled),
     localDue: !driveReady && localFallbackDue,
     localFallbackDue,
   };

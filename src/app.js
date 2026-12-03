@@ -139,6 +139,7 @@ const state = {
   base: null,
   baseText: null,
   baseExportedAt: null,
+  lastEditAt: 0,
   merge: null,
   drive: {
     settings: loadDriveSettings(),
@@ -487,6 +488,7 @@ function openIncoming(text, name, { merge = false } = {}) {
 function applyMergedShelf(shelf, name, stats = {}) {
   if (!state.store) return;
   replaceShelf(state.store, shelf);
+  state.lastEditAt = Date.now();
   closeReconcile();
   renderAll();
   scheduleDraft();
@@ -2796,6 +2798,7 @@ function undoLast() {
 }
 
 function changed({ draft = true } = {}) {
+  state.lastEditAt = Date.now();
   renderAll();
   if (draft) scheduleDraft();
 }
@@ -3318,11 +3321,9 @@ async function connectDrive({ intent = "manage" } = {}) {
       state.drive.folderName = picked.name;
     }
 
-    state.drive.lastAutoSaveAt = Date.now();
     saveDriveState({
       folderId: state.drive.folderId,
       folderName: state.drive.folderName,
-      lastAutoSaveAt: state.drive.lastAutoSaveAt,
       mode: settings.mode,
     });
     state.drive.status = "connected";
@@ -3335,6 +3336,7 @@ async function connectDrive({ intent = "manage" } = {}) {
     toast("Google Drive connected");
     if (intent === "open") await openLatestDrive();
     else if (intent === "save") await saveNowToDrive();
+    else if (state.store?.dirty) void maybeAutoSave();
   } catch (error) {
     state.drive.busy = false;
     state.drive.status = "off";
@@ -3479,7 +3481,7 @@ async function maybeAutoSave() {
     now,
     dirty: state.store.dirty,
     driveReady: cloudReady,
-    lastCloudAt: Math.max(state.drive.lastAutoSaveAt || 0, state.folder.lastSavedAt || 0),
+    lastEditAt: state.lastEditAt,
     lastLocalAt: state.snapshots.lastAt,
     revision: state.store.revision,
     lastRevision: state.snapshots.revision,
@@ -3508,7 +3510,7 @@ async function maybeAutoSave() {
             try { await driveClient().delete(file.id); } catch {}
           }
         } catch {}
-        toast("Drive autosaved (hourly, changes only)");
+        toast("Drive autosaved (a few minutes after the last edit)");
       } else {
         await writeText(state.folder.handle, folderAutosaveName(), currentBackup(state.store));
         markSaved(state.store);
@@ -3521,7 +3523,7 @@ async function maybeAutoSave() {
           try { await deleteFile(state.folder.handle, file.name); } catch {}
         }
         await refreshFolderFiles();
-        toast("Folder autosaved (hourly, changes only)");
+        toast("Folder autosaved (a few minutes after the last edit)");
       }
       renderMeta();
       updateDriveButton();
@@ -3694,7 +3696,7 @@ function renderDriveBody() {
     ),
     el("label", { class: "drive-hint wide", style: "display:flex;gap:7px;align-items:center" },
       el("input", { id: "drive-auto", type: "checkbox", checked: settings.autoSave }),
-      "Hourly Drive autosave when changes exist (timestamped; newest 24 kept)"
+      "Autosave a few minutes after edits (timestamped; newest 24 kept)"
     )
   );
   const originHint = el("div", { class: "drive-hint" },
@@ -3790,7 +3792,7 @@ function renderDriveBody() {
   ));
 
   body.append(el("div", { class: "drive-hint" },
-    "Retention: local snapshots keep the newest 24. Drive autosaves keep the newest 24 per app; manual saves are never deleted. Hourly writes happen only when the shelf changed. ",
+    "Retention: local snapshots keep the newest 24. Drive autosaves keep the newest 24 per app; manual saves are never deleted. Cloud autosave writes about five minutes after the last edit and only when the shelf changed; offline local snapshots stay hourly. ",
     el("a", {
       href: "https://github.com/somphol/tubeshelf-web/blob/main/DRIVE.md",
       target: "_blank",

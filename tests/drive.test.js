@@ -12,6 +12,7 @@ import {
   scopeForMode,
   autoSavePlan,
   AUTO_SAVE_INTERVAL,
+  AUTO_SAVE_QUIET,
   DRIVE_SCOPE_FILE,
   DRIVE_SCOPE_FULL,
 } from "../src/drive.js";
@@ -138,32 +139,40 @@ test("DriveError carries the HTTP status", async () => {
 });
 
 
-test("hourly plan prefers Drive, skips duplicates, and falls back locally", () => {
+test("cloud autosave waits for edits to settle; local fallback stays hourly", () => {
   const hour = AUTO_SAVE_INTERVAL;
+  const quiet = AUTO_SAVE_QUIET;
   const now = 10 * hour;
 
   assert.deepEqual(
-    autoSavePlan({ now, dirty: false, driveReady: true, lastCloudAt: 0, lastLocalAt: 0, revision: 2, lastRevision: 1 }),
+    autoSavePlan({ now, dirty: false, driveReady: true, lastEditAt: 0, lastLocalAt: 0, revision: 2, lastRevision: 1 }),
     { cloudDue: false, localDue: false, localFallbackDue: false }
   );
 
   assert.deepEqual(
-    autoSavePlan({ now, dirty: true, driveReady: true, lastCloudAt: now - hour, lastLocalAt: 0, revision: 2, lastRevision: 1 }),
+    autoSavePlan({ now, dirty: true, driveReady: true, lastEditAt: now - 60_000, lastLocalAt: 0, revision: 2, lastRevision: 1 }),
+    { cloudDue: false, localDue: false, localFallbackDue: true },
+    "an edit from a minute ago is still settling"
+  );
+
+  assert.deepEqual(
+    autoSavePlan({ now, dirty: true, driveReady: true, lastEditAt: now - quiet, lastLocalAt: 0, revision: 2, lastRevision: 1 }),
     { cloudDue: true, localDue: false, localFallbackDue: true }
   );
 
   assert.deepEqual(
-    autoSavePlan({ now, dirty: true, driveReady: true, lastCloudAt: now - 1000, lastLocalAt: 0, revision: 2, lastRevision: 1 }),
-    { cloudDue: false, localDue: false, localFallbackDue: true }
+    autoSavePlan({ now, dirty: true, driveReady: true, lastEditAt: 0, lastLocalAt: 0, revision: 2, lastRevision: 1 }),
+    { cloudDue: true, localDue: false, localFallbackDue: true },
+    "a restored dirty draft counts as settled"
   );
 
   assert.deepEqual(
-    autoSavePlan({ now, dirty: true, driveReady: false, lastCloudAt: 0, lastLocalAt: now - hour, revision: 2, lastRevision: 1 }),
+    autoSavePlan({ now, dirty: true, driveReady: false, lastEditAt: 0, lastLocalAt: now - hour, revision: 2, lastRevision: 1 }),
     { cloudDue: false, localDue: true, localFallbackDue: true }
   );
 
   assert.deepEqual(
-    autoSavePlan({ now, dirty: true, driveReady: false, lastCloudAt: 0, lastLocalAt: now - hour, revision: 2, lastRevision: 2 }),
+    autoSavePlan({ now, dirty: true, driveReady: false, lastEditAt: 0, lastLocalAt: now - hour, revision: 2, lastRevision: 2 }),
     { cloudDue: false, localDue: false, localFallbackDue: false }
   );
 });

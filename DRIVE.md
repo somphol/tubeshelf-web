@@ -27,8 +27,8 @@ no sign-in**:
 3. Select `My Drive/TubeShelf Backups` — the folder the Mac app writes.
 4. **Open latest** reads the newest backup. **Save now** writes a new timestamped
    file into the same folder; Drive for Desktop syncs it to the Mac.
-5. An hourly, change-only autosave writes `TubeShelf Autosave (Local Sync) …json`
-   and keeps the newest 24. Manual saves are never deleted.
+5. A change-only autosave writes `TubeShelf Autosave (Local Sync) …json` about five
+   minutes after the last edit and keeps the newest 24. Manual saves are never deleted.
 
 The browser writes directly with the File System Access API. Nothing is uploaded
 by this app; Drive for Desktop does the sync. The browser may ask to re-approve
@@ -113,8 +113,8 @@ The client ID is public. There is no client secret in a browser token flow.
 - The app opens the newest `.json` when you use **Open from Google Drive** or
   **Open latest**. It merges into unsaved edits; **Replace** stays available.
 - **Save now** uploads a new timestamped `TubeShelf <profile> @ <device> YYYY-MM-DD HH.MM.SS-web.json`.
-- **Hourly Drive autosave** is on by default in the panel. It writes at most once
-  per hour, only when the shelf revision changed, as
+- **Drive autosave** is on by default in the panel. Once edits have settled for
+  about five minutes it writes one file, only when the shelf revision changed, as
   `TubeShelf Autosave (Web) YYYY-MM-DD HH.MM.SS.json`.
 - The newest **24** web autosaves are kept. Older `Autosave (Web)` files are
   deleted; manual backups and `Autosave (Mac)` files are never touched.
@@ -159,7 +159,7 @@ snapshots until you do.
 ## Testing status
 
 `npm run test:e2e` stubs Google OAuth and the Drive REST API, then proves the real
-UI path: connect, create/open the folder, manual save, hourly autosave, local
+UI path: connect, create/open the folder, manual save, settled-edit autosave, local
 fallback, open-latest and reload. Unit tests cover the transport, retention and
 autosave plan. A live OAuth round-trip has **not** been run in this repository
 because it needs a real Google Cloud client and account; verify your own project
@@ -176,7 +176,7 @@ This is the setup the Mac app already supports:
 3. In this web app, choose **Automatic (full Drive)** and keep the folder name
    **TubeShelf Backups**. Connect.
 4. Morning: back up from the Mac, then **Open from Google Drive** here.
-5. Work: edit; hourly autosave writes a new timestamped file into the same folder.
+5. Work: edit and pause; autosave writes a new timestamped file into the same folder.
 6. Evening: **Save now**, then restore that file on the Mac. Drive for Desktop
    has already synced it into the local `My Drive` folder, so no download or
    upload is needed.

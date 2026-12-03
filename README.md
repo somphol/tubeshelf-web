@@ -8,7 +8,7 @@ back on the Mac.
 No account, no server, no upload. The file is parsed in the browser.
 
 > **Status: phase 2.** Editing, adding by link, category actions, export, Google
-> Drive open/save, hourly autosave and local snapshots are implemented. Course
+> Drive open/save, settled-edit autosave and hourly local snapshots are implemented. Course
 > editing is next; see [PLAN.md](PLAN.md) and [DRIVE.md](DRIVE.md).
 
 ## Run it
@@ -87,10 +87,11 @@ start editing.
 - **Google Drive folder (no OAuth):** install Google Drive for Desktop, choose
   the synced `My Drive/TubeShelf Backups` folder once in **Backups**, and the
   browser reads/writes it directly. No client ID, no Google Cloud project, no
-  sign-in. New timestamped saves and hourly `Local Sync` autosaves (newest 24)
+  sign-in. New timestamped saves and change-only `Local Sync` autosaves (newest 24)
   sync through Drive to the Mac. Chrome/Edge only.
 - **Google sign-in (advanced, optional):** for computers without Drive for
-  Desktop. Needs an app-owner OAuth client; see [DRIVE.md](DRIVE.md).
+  Desktop. A public client ID ships in `src/drive-config.js`; replace it with your
+  own project if needed — see [DRIVE.md](DRIVE.md).
 - **Local snapshots** when Drive is unavailable: hourly, change-only, newest 24,
   with Open / Download / Delete and a Snapshot now action.
 - Drive-first landing when configured, with **From this computer…** always beside

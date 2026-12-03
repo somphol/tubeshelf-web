@@ -195,8 +195,12 @@ try {
   );
   assert.equal(await storeValue("window.__tubeshelfTest.state.store.dirty"), true, "a merge marks the shelf edited");
 
-  const chooserAgain = page.waitForFileChooser();
+  const chooserAgain = page.waitForFileChooser({ timeout: 5000 });
   await page.click("#merge");
+  await wait(400);
+  if (await page.$eval("#drive-modal", (node) => !node.hidden)) {
+    await page.click("#drive-merge-file");
+  }
   const again = await chooserAgain;
   await again.accept([extraFile]);
   await wait(900);

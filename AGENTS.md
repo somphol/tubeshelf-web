@@ -48,7 +48,8 @@ Implemented and manually verified on 2026-11-15:
   `{ kind: "channel" }` filter (Enter/Space work). Video slides only.
 - IndexedDB local copy with automatic restore; timestamped export download.
 - Google Drive: OAuth (Picker/`drive.file` or full `drive`), folder listing,
-  open-latest, manual timestamped save, hourly change-only autosave, retention 24.
+  open-latest, manual timestamped save, change-only autosave about five minutes
+  after the last edit, retention 24.
 - Local snapshots when Drive is unavailable: hourly, change-only, newest 24,
   open/download/delete, Snapshot now.
 - Drive-first landing when configured; local file always beside it.
@@ -83,7 +84,7 @@ python3 scripts/sync-taxonomy.py --check
 
 `npm install` is only needed for the browser E2E harness; the app itself has no
 runtime dependency. The E2E script stubs `accounts.google.com/gsi/client` and the
-Drive REST calls, then proves connect, manual save, hourly autosave, local
+Drive REST calls, then proves connect, manual save, settled-edit autosave, local
 fallback, open-latest and reload with `?test=1`.
 
 There is no build, bundler or runtime dependency. Do not add one without a strong
@@ -130,7 +131,7 @@ Flow: `parseBackup → createStore → render → mutate → scheduleDraft/expor
 - **The folder path is the default no-OAuth route.** `src/folder.js` uses
   `showDirectoryPicker`/`createWritable`; the user chooses the folder Google Drive
   for Desktop syncs, permission is requested on a gesture, and the handle is kept
-  in IndexedDB. Manual saves are timestamped; hourly `Local Sync` autosaves keep
+  in IndexedDB. Manual saves are timestamped; change-only `Local Sync` autosaves keep
   24. Chrome/Edge only. OAuth remains an advanced alternative for machines
   without Drive for Desktop. Do not make OAuth the first-run path.
 - **One client for all users.** End users must not see OAuth fields. The owner
@@ -157,14 +158,17 @@ Flow: `parseBackup → createStore → render → mutate → scheduleDraft/expor
   memory-only with a ~1h lifetime; no refresh token or backend. Changing mode or
   client ID clears the token and folder. `drive.file` folder creation is the
   known risk; errors point at Automatic.
-- **Autosave is hourly and change-only.** A 60s tick writes at most once per hour,
-  only when the shelf is dirty, to a timestamped `Autosave (Web)` file. Retention
-  deletes web autosaves beyond 24; manual backups and Mac autosaves are never
-  touched. Manual **Save now** also writes a timestamped file. The Mac's matching
-  autosave plan is in its `AGENTS.md`.
+- **Cloud autosave follows edits, not the clock.** A 60s tick writes a timestamped
+  `Autosave (Web)` file once the shelf is dirty and has been quiet for
+  `AUTO_SAVE_QUIET` (5 min) since `state.lastEditAt`; `changed()` and a merge set
+  that stamp, so one burst of edits becomes one file. `lastEditAt === 0` means a
+  restored draft and counts as settled. Retention deletes web autosaves beyond 24;
+  manual backups and Mac autosaves are never touched. Manual **Save now** still
+  writes immediately. Do not reintroduce an hourly gate or reset the clock at
+  sign-in; a dirty shelf saves on the next tick after signing in.
 - **Local fallback snapshots are separate from Drive.** If Drive is unavailable
-  or the token expired, the same hourly/change-only check writes an IndexedDB
-  snapshot named `Autosave (Local)`; keep 24; the Backups panel lists them with
+  or the token expired, an hourly change-only check writes an IndexedDB snapshot
+  named `Autosave (Local)`; keep 24; the Backups panel lists them with
   Open/Download/Delete. **Snapshot now** forces one. The continuous local copy
   (one slot) still restores the last session on load.
 - **The Mac app owns the format.** `parseBackup` keeps the raw library, videos and
@@ -256,7 +260,7 @@ Flow: `parseBackup → createStore → render → mutate → scheduleDraft/expor
   edits win by default; category conflicts default to Both. A merge is one
   `replaceShelf` undo step. Do not go back to a plain replace confirmation.
 - **The merge base is a load or a manual save.** `state.base` is set when a file
-  is loaded and when an export/Drive/folder **Save now** succeeds; hourly
+  is loaded and when an export/Drive/folder **Save now** succeeds; autosaves
   autosaves do not move it. It is persisted as `baseText` beside the draft so a
   reload keeps the common ancestor. Old drafts without `baseText` fall back to a
   conservative two-way review (every difference is a conflict).
@@ -322,7 +326,7 @@ Read [PLAN.md](PLAN.md) for the full design. Summary:
 - One-time Google Cloud setup; OAuth token in memory; file/folder IDs only in
   IndexedDB. No refresh token, no backend.
 - New timestamped files in `My Drive/TubeShelf Backups`; never overwrite.
-- Hourly autosave only when `revision` changed, named
+- Autosave only when `revision` changed and edits settled, named
   `TubeShelf Autosave (Web) YYYY-MM-DD HH.MM.SS.json`; retain 24 per device;
   never delete Mac autosaves or manual backups.
 - Validate `drive.file` folder creation with a real account **before** building

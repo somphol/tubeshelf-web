@@ -124,8 +124,12 @@ import puppeteer from "puppeteer-core";
   const localCopy = await page.$eval("#drive-body", (node) => node.textContent);
   assert.match(localCopy, /Local copy on this device/);
   assert.match(localCopy, /Forget local copy/);
-  await page.type("#drive-client", "123-test.apps.googleusercontent.com");
-  await page.type("#drive-key", "fake-api-key");
+  await page.evaluate(() => {
+    const advanced = document.querySelector(".drive-advanced");
+    if (advanced) advanced.open = true;
+  });
+  await page.$eval("#drive-client", (node) => { node.value = "123-test.apps.googleusercontent.com"; });
+  await page.$eval("#drive-key", (node) => { node.value = "fake-api-key"; });
   await page.select("#drive-mode", "full");
   await page.click("#drive-save-settings");
   await new Promise((r) => setTimeout(r, 300));
@@ -155,11 +159,21 @@ import puppeteer from "puppeteer-core";
     listed: await page.evaluate(() => document.querySelectorAll("#drive-body .drive-list .drive-row").length),
   };
 
-  const auto = await page.evaluate(async () => {
+  const settling = await page.evaluate(async () => {
     const t = window.__tubeshelfTest;
-    t.state.drive.lastAutoSaveAt = Date.now() - 2 * 3600 * 1000;
     t.state.store.revision += 1;
     t.state.store.dirty = true;
+    t.state.lastEditAt = Date.now();
+    await t.maybeAutoSave();
+    return { dirty: t.state.store.dirty };
+  });
+  const uploadAfterSettling = uploadCount;
+
+  const auto = await page.evaluate(async () => {
+    const t = window.__tubeshelfTest;
+    t.state.store.revision += 1;
+    t.state.store.dirty = true;
+    t.state.lastEditAt = Date.now() - 6 * 60 * 1000;
     await t.maybeAutoSave();
     return {
       uploads: "pending",
@@ -205,8 +219,10 @@ import puppeteer from "puppeteer-core";
   assert.ok(saved.name.endsWith("-web.json"));
   assert.ok(saved.name.includes(" @ "), "the machine name is in the filename");
   assert.equal(saved.listed, 1);
+  assert.equal(settling.dirty, true, "a fresh edit is left to settle");
+  assert.equal(uploadAfterSettling, 1, "a fresh edit does not upload");
   assert.equal(auto.dirty, false, "cloud autosave marks the shelf clean");
-  assert.equal(uploadAfterAuto, 2, "one web autosave was uploaded");
+  assert.equal(uploadAfterAuto, 2, "one web autosave was uploaded once edits settled");
   assert.equal(local.snapshots, 1, "local fallback snapshot was written");
   assert.equal(uploadAfterLocal, 2, "local fallback did not upload to Drive");
   assert.equal(opened.cards, 7);
@@ -215,7 +231,7 @@ import puppeteer from "puppeteer-core";
   assert.equal(await page.$("#draft-banner"), null, "no draft banner");
   assert.deepEqual(errors, [], "no page errors");
 
-  console.log(JSON.stringify({ connected, saved, auto, uploadAfterAuto, local, uploadAfterLocal, opened, reloaded, errors }, null, 2));
+  console.log(JSON.stringify({ connected, saved, settling, auto, uploadAfterSettling, uploadAfterAuto, local, uploadAfterLocal, opened, reloaded, errors }, null, 2));
   await page.screenshot({ path: "/tmp/rw-drive-e2e.png" });
   await browser.close();
 })();

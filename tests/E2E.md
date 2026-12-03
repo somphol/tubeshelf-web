@@ -22,7 +22,7 @@ npm run test:e2e:folder
 ```
 
 It chooses a folder, saves a timestamped backup, opens the latest, clicks the
-one-click **Quick backup** to write a second file, writes the hourly `Local Sync`
+one-click **Quick backup** to write a second file, writes the `Local Sync`
 autosave and checks the shelf is marked clean. No OAuth or
 Google Cloud project.
 
@@ -117,7 +117,7 @@ It opens the demo, waits for the WebGL canvas, asserts hub labels, clicks one,
 checks the info card, returns to Grid and confirms the graph was destroyed.
 
 The Drive harness asserts: connect creates/opens `TubeShelf Backups`; manual Save writes a
-timestamped file; the hourly plan uploads an `Autosave (Web)` only when due and
+timestamped file; the settled-edit plan uploads an `Autosave (Web)` only when due and
 marks the shelf clean; a disconnected save writes one local snapshot and no Drive
 upload; Open latest loads it; reload restores the local session. No Google
 credentials or personal shelf are used (demo content only).

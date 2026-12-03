@@ -92,7 +92,7 @@ import puppeteer from "puppeteer-core";
 
   const auto = await page.evaluate(async () => {
     const t = window.__tubeshelfTest;
-    t.state.folder.lastSavedAt = 0;
+    t.state.lastEditAt = Date.now() - 6 * 60 * 1000;
     t.state.store.dirty = true;
     t.state.store.revision += 1;
     await t.maybeAutoSave();
