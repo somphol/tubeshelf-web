@@ -97,6 +97,7 @@ import {
   retentionVictims,
   latestFile,
   autoSavePlan,
+  AUTO_MERGE_POLL,
   stamp,
 } from "./drive.js";
 
@@ -153,6 +154,9 @@ const state = {
     files: [],
     intent: "manage",
     busy: false,
+    mergeBusy: false,
+    lastSeenId: null,
+    pollAt: 0,
   },
   snapshots: { lastAt: 0, revision: -1 },
   autosaveBusy: false,
@@ -420,25 +424,31 @@ function loadDemo() {
  * Merge a picked file into the open shelf. Unlike opening, this never replaces:
  * it keeps this shelf, adds what the backup has, and asks about differences.
  */
-function mergeIncoming(parsed, text, name) {
+function mergeIncoming(parsed, text, name, { auto = false } = {}) {
   const current = shelfFromStore(state.store);
   const incoming = shelfFromParsed(parsed);
   const base = mergeBaseFor(state.base, state.baseExportedAt, parsed.exportedAt);
   const result = mergeShelves(base, current, incoming, { deletions: "keep" });
   const changed = result.stats.added + result.stats.updated + result.stats.deleted;
   if (!changed && !result.conflicts.length) {
-    toast("That backup has no changes to merge.");
+    if (!auto) toast("That backup has no changes to merge.");
     return "none";
   }
   if (!result.conflicts.length) {
     applyMergedShelf(result.shelf, name, result.stats);
     return "merged";
   }
+  if (auto) {
+    // Background merges apply the review defaults so nothing blocks the person.
+    const shelf = resolveMerge(result.shelf, result.conflicts, {});
+    applyMergedShelf(shelf, name, { ...result.stats, conflicts: result.conflicts.length });
+    return "merged";
+  }
   openReconcile(result, text, name);
   return "review";
 }
 
-function openIncoming(text, name, { merge = false } = {}) {
+function openIncoming(text, name, { merge = false, auto = false } = {}) {
   let parsed;
   try {
     parsed = parseBackup(text);
@@ -454,10 +464,10 @@ function openIncoming(text, name, { merge = false } = {}) {
   const incoming = shelfFromParsed(parsed);
   if (merge) {
     if (shelfFingerprint(current) === shelfFingerprint(incoming)) {
-      toast("That backup matches this shelf.");
+      if (!auto) toast("That backup matches this shelf.");
       return "none";
     }
-    return mergeIncoming(parsed, text, name);
+    return mergeIncoming(parsed, text, name, { auto });
   }
   if (!state.store.dirty) {
     loadText(text, name);
@@ -3259,6 +3269,7 @@ function readDriveFields() {
     mode: $("#drive-mode").value === "full" ? "full" : "picker",
     folderName: $("#drive-folder").value.trim() || "TubeShelf Backups",
     autoSave: $("#drive-auto").checked,
+    autoMerge: $("#drive-auto-merge").checked,
   };
 }
 
@@ -3336,7 +3347,10 @@ async function connectDrive({ intent = "manage" } = {}) {
     toast("Google Drive connected");
     if (intent === "open") await openLatestDrive();
     else if (intent === "save") await saveNowToDrive();
-    else if (state.store?.dirty) void maybeAutoSave();
+    else if (state.store) {
+      if (settings.autoMerge) await autoMergeLatest();
+      if (state.store.dirty) void maybeAutoSave();
+    }
   } catch (error) {
     state.drive.busy = false;
     state.drive.status = "off";
@@ -3401,6 +3415,7 @@ async function openLatestDrive() {
 async function openDriveFile(file, { merge = false } = {}) {
   try {
     const text = await driveClient().download(file.id);
+    state.drive.lastSeenId = file.id;
     const outcome = openIncoming(text, file.name, { merge });
     if (outcome === "opened" || outcome === "merged") {
       state.drive.lastAutoSaveAt = Date.now();
@@ -3416,6 +3431,51 @@ async function openDriveFile(file, { merge = false } = {}) {
   }
 }
 
+/**
+ * Merge the newest Drive backup into this shelf when it is not one we wrote.
+ * Used after connecting and by the poll while connected. Background merges
+ * apply the review defaults, so they never block on a modal.
+ */
+async function autoMergeLatest() {
+  if (!state.store || !tokenValid() || !state.drive.folderId) return "skip";
+  if (state.merge || state.drive.mergeBusy || state.autosaveBusy) return "busy";
+  state.drive.mergeBusy = true;
+  state.drive.pollAt = Date.now();
+  try {
+    const files = await refreshDriveFiles();
+    const latest = latestFile(files.filter((file) => /\.json$/i.test(file.name)));
+    if (!latest) return "none";
+    if (latest.id === state.drive.lastSeenId) return "same";
+    const text = await driveClient().download(latest.id);
+    state.drive.lastSeenId = latest.id;
+    const outcome = openIncoming(text, latest.name, { merge: true, auto: true });
+    if (outcome === "merged") {
+      state.drive.status = "connected";
+      updateDriveButton();
+    }
+    return outcome;
+  } catch (error) {
+    handleDriveError(error);
+    renderDriveBody();
+    return "error";
+  } finally {
+    state.drive.mergeBusy = false;
+  }
+}
+
+/** One poll tick: only while connected, visible, idle and due. */
+function maybePollDrive() {
+  if (!state.store || state.drive.status !== "connected" || !tokenValid()) return;
+  if (!state.drive.settings.autoMerge || document.hidden) return;
+  if (state.merge || state.drive.mergeBusy || state.autosaveBusy) return;
+  // An open editor holds a reference to a video; never swap the shelf under it.
+  const editing = ["#editor-modal", "#add-modal", "#merge-modal", "#playlist-modal"]
+    .some((selector) => !$(selector).hidden);
+  if (editing) return;
+  if (Date.now() - state.drive.pollAt < AUTO_MERGE_POLL) return;
+  void autoMergeLatest();
+}
+
 async function saveNowToDrive() {
   if (!state.store) return;
   if (!tokenValid()) {
@@ -3425,11 +3485,12 @@ async function saveNowToDrive() {
   try {
     const name = backupName(new Date(), backupProfileName(), backupMachineName());
     const text = currentBackup(state.store);
-    await driveClient().upload({
+    const uploaded = await driveClient().upload({
       name,
       text,
       parents: [state.drive.folderId],
     });
+    if (uploaded?.id) state.drive.lastSeenId = uploaded.id;
     markSaved(state.store);
     checkpointBase(text);
     state.drive.lastAutoSaveAt = Date.now();
@@ -3471,7 +3532,7 @@ async function chooseDriveFolder() {
 }
 
 async function maybeAutoSave() {
-  if (state.autosaveBusy || !state.store) return;
+  if (state.autosaveBusy || !state.store || state.drive.mergeBusy) return;
   const now = Date.now();
   const settings = state.drive.settings;
   const driveReady = settings.autoSave && tokenValid() && Boolean(state.drive.folderId);
@@ -3493,11 +3554,12 @@ async function maybeAutoSave() {
     try {
       if (driveReady) {
         const name = autosaveName();
-        await driveClient().upload({
+        const uploaded = await driveClient().upload({
           name,
           text: currentBackup(state.store),
           parents: [state.drive.folderId],
         });
+        if (uploaded?.id) state.drive.lastSeenId = uploaded.id;
         markSaved(state.store);
         state.drive.lastAutoSaveAt = Date.now();
         saveDriveState({ lastAutoSaveAt: state.drive.lastAutoSaveAt });
@@ -3697,6 +3759,10 @@ function renderDriveBody() {
     el("label", { class: "drive-hint wide", style: "display:flex;gap:7px;align-items:center" },
       el("input", { id: "drive-auto", type: "checkbox", checked: settings.autoSave }),
       "Autosave a few minutes after edits (timestamped; newest 24 kept)"
+    ),
+    el("label", { class: "drive-hint wide", style: "display:flex;gap:7px;align-items:center" },
+      el("input", { id: "drive-auto-merge", type: "checkbox", checked: settings.autoMerge }),
+      "Merge a newer Drive backup automatically (checks every 5 minutes)"
     )
   );
   const originHint = el("div", { class: "drive-hint" },
@@ -3792,7 +3858,7 @@ function renderDriveBody() {
   ));
 
   body.append(el("div", { class: "drive-hint" },
-    "Retention: local snapshots keep the newest 24. Drive autosaves keep the newest 24 per app; manual saves are never deleted. Cloud autosave writes about five minutes after the last edit and only when the shelf changed; offline local snapshots stay hourly. ",
+    "Retention: local snapshots keep the newest 24. Drive autosaves keep the newest 24 per app; manual saves are never deleted. Cloud autosave writes about five minutes after the last edit and only when the shelf changed; offline local snapshots stay hourly. While connected, a newer backup from another device is merged in every five minutes. ",
     el("a", {
       href: "https://github.com/somphol/tubeshelf-web/blob/main/DRIVE.md",
       target: "_blank",
@@ -4071,7 +4137,7 @@ function showLanding() {
   updateDriveButton();
   restoreFolder();
   if (new URLSearchParams(location.search).has("test")) {
-    window.__tubeshelfTest = { state, maybeAutoSave, localSnapshots };
+    window.__tubeshelfTest = { state, maybeAutoSave, maybePollDrive, autoMergeLatest, localSnapshots };
   }
   setInterval(() => {
     if (state.drive.status === "connected" && !tokenValid()) {
@@ -4079,7 +4145,11 @@ function showLanding() {
       updateDriveButton();
     }
     maybeAutoSave();
+    maybePollDrive();
   }, 60_000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) maybePollDrive();
+  });
 
   const draft = await idbGet("draft");
   if (!draft?.text) return;

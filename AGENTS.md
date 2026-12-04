@@ -49,7 +49,8 @@ Implemented and manually verified on 2026-11-15:
 - IndexedDB local copy with automatic restore; timestamped export download.
 - Google Drive: OAuth (Picker/`drive.file` or full `drive`), folder listing,
   open-latest, manual timestamped save, change-only autosave about five minutes
-  after the last edit, retention 24.
+  after the last edit, automatic merge of newer backups from another device
+  (polled every five minutes), retention 24.
 - Local snapshots when Drive is unavailable: hourly, change-only, newest 24,
   open/download/delete, Snapshot now.
 - Drive-first landing when configured; local file always beside it.
@@ -279,6 +280,18 @@ Flow: `parseBackup → createStore → render → mutate → scheduleDraft/expor
   deletion still lands. An older or undated file therefore merges as a union.
   Do not make an explicit merge delete rows; do not merge without a review when
   fields differ.
+- **The poll merges the other device's work.** `autoMergeLatest` downloads the
+  newest `.json` in the folder when its id differs from `state.drive.lastSeenId`
+  and merges it with `{ merge: true, auto: true }`. `auto: true` resolves the
+  review defaults instead of opening a modal, so a poll never blocks. Every
+  upload (`Save now`, autosave) stores its id as `lastSeenId`, so our own files
+  are not merged back. It runs on connect (any intent except `open`/`save`),
+  every 60 s via `maybePollDrive` when `AUTO_MERGE_POLL` (5 min) has elapsed, and
+  on `visibilitychange`. Skip it while `state.merge`, `drive.mergeBusy`,
+  `autosaveBusy`, or any editor/add/category-merge/playlist modal is open (those
+  hold video references that a shelf swap would strand); never poll while
+  hidden. A failed merge must fall back to `handleDriveError`, not throw into
+  the timer.
 - **Search re-renders must restore focus and caret.** Both `#search` and
   `#sidebar-search` rebuild their input on every input event. Capture
   `selectionStart/End`, render, then focus the new node and call

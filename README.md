@@ -82,6 +82,12 @@ start editing.
   as a union. Either way an explicit merge never deletes: videos and courses
   that only exist on this side stay, and differing fields are asked one at a
   time. The merge is one undo step.
+- **Automatic across devices:** while connected, the app checks Drive every five
+  minutes for a newer backup and merges it in when it is not one this device
+  wrote. Signing in also merges the newest backup straight away. Background
+  merges apply the review defaults (keep this browser for notes/watch state,
+  combine categories) and never delete; turn it off under **Backups → Advanced**.
+  Autosave pushes this device's changes; the poll pulls the other device's.
 - **Quick backup:** one click saves a timestamped `-web.json` straight to the
   selected Google Drive folder, or to Drive when connected. It appears only when
   a destination is set up; otherwise use **Export backup**.

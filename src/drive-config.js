@@ -11,6 +11,7 @@ export const DRIVE_DEFAULTS = {
   mode: "full", // "full" = automatic folder, "picker" = least access
   folderName: "TubeShelf Backups",
   autoSave: true,
+  autoMerge: true,
 };
 
 export const HAS_DRIVE_DEFAULTS = Boolean(DRIVE_DEFAULTS.clientId.trim());

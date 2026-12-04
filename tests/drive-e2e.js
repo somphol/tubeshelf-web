@@ -192,6 +192,37 @@ import puppeteer from "puppeteer-core";
     modalClosed: document.querySelector("#drive-modal").hidden,
   }));
 
+  // A newer backup from another machine arrives in Drive; the poll merges it in.
+  const machineOne = JSON.parse(drive.files.find((file) => file.text)?.text || "{}");
+  machineOne.exportedAt = new Date(Date.now() + 120_000).toISOString();
+  machineOne.library.videos.push({
+    youtubeID: "M7lc1UVf-VE",
+    title: "YouTube Player API demo",
+    channel: "YouTube Developers",
+    tags: ["Film & Video"],
+    addedAt: new Date().toISOString(),
+    watchStatus: "unwatched",
+  });
+  drive.files.unshift({
+    id: "file-machine-one",
+    name: "TubeShelf Machine One 2026-12-03 09.00.00-web.json",
+    modifiedTime: new Date(Date.now() + 120_000).toISOString(),
+    text: JSON.stringify(machineOne),
+  });
+  const mergedRemote = await page.evaluate(async () => {
+    const t = window.__tubeshelfTest;
+    t.state.drive.pollAt = 0;
+    const outcome = await t.autoMergeLatest();
+    return {
+      outcome,
+      found: Boolean(t.state.store.videos.find((video) => video.youtubeID === "M7lc1UVf-VE")),
+      dirty: t.state.store.dirty,
+      modal: document.querySelector("#reconcile-modal").hidden,
+    };
+  });
+  const repeatRemote = await page.evaluate(() => window.__tubeshelfTest.autoMergeLatest());
+  await new Promise((r) => setTimeout(r, 1600));
+
   const local = await page.evaluate(async () => {
     const t = window.__tubeshelfTest;
     t.state.drive.token = null;
@@ -227,11 +258,16 @@ import puppeteer from "puppeteer-core";
   assert.equal(uploadAfterLocal, 2, "local fallback did not upload to Drive");
   assert.equal(opened.cards, 7);
   assert.equal(opened.modalClosed, true);
-  assert.equal(reloaded.cards, 7);
+  assert.equal(mergedRemote.outcome, "merged");
+  assert.equal(mergedRemote.found, true, "a newer backup from another machine is merged in");
+  assert.equal(mergedRemote.modal, true, "a background merge does not open the review");
+  assert.equal(mergedRemote.dirty, true);
+  assert.equal(repeatRemote, "same", "the same Drive file is not merged twice");
+  assert.equal(reloaded.cards, 8, "the merged video survives the reload");
   assert.equal(await page.$("#draft-banner"), null, "no draft banner");
   assert.deepEqual(errors, [], "no page errors");
 
-  console.log(JSON.stringify({ connected, saved, settling, auto, uploadAfterSettling, uploadAfterAuto, local, uploadAfterLocal, opened, reloaded, errors }, null, 2));
+  console.log(JSON.stringify({ connected, saved, settling, auto, uploadAfterSettling, uploadAfterAuto, local, uploadAfterLocal, opened, mergedRemote, repeatRemote, reloaded, errors }, null, 2));
   await page.screenshot({ path: "/tmp/rw-drive-e2e.png" });
   await browser.close();
 })();

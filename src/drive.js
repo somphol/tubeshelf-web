@@ -29,6 +29,7 @@ export function loadDriveSettings() {
       mode: mode === "full" ? "full" : "picker",
       folderName: raw?.folderName || DRIVE_DEFAULTS.folderName,
       autoSave: (raw?.autoSave ?? DRIVE_DEFAULTS.autoSave) !== false,
+      autoMerge: (raw?.autoMerge ?? DRIVE_DEFAULTS.autoMerge) !== false,
     };
   } catch {
     return { ...DRIVE_DEFAULTS };
@@ -96,6 +97,8 @@ export function retentionVictims(files, keep = 24) {
 export const AUTO_SAVE_INTERVAL = 60 * 60 * 1000;
 /** Cloud autosave waits for edits to settle before writing a timestamped file. */
 export const AUTO_SAVE_QUIET = 5 * 60 * 1000;
+/** How often a connected shelf looks for a newer Drive backup to merge. */
+export const AUTO_MERGE_POLL = 5 * 60 * 1000;
 
 /**
  * Decide autosave work. Cloud (Drive or folder) writes once the shelf has been

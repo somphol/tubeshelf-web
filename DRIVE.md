@@ -116,6 +116,12 @@ The client ID is public. There is no client secret in a browser token flow.
 - **Drive autosave** is on by default in the panel. Once edits have settled for
   about five minutes it writes one file, only when the shelf revision changed, as
   `TubeShelf Autosave (Web) YYYY-MM-DD HH.MM.SS.json`.
+- **Automatic merge from other devices** is on by default too. After connecting,
+  and every five minutes while connected, the app looks at the newest file in
+  the folder. If it was not written by this device, it merges it in: one-sided
+  changes apply, both-sided fields keep this browser (categories combine), and
+  nothing is deleted. Each merge is one undo step and a toast names the file.
+  Turn it off with **Merge a newer Drive backup automatically** in **Advanced**.
 - The newest **24** web autosaves are kept. Older `Autosave (Web)` files are
   deleted; manual backups and `Autosave (Mac)` files are never touched.
 - **Local snapshots** are the fallback when Drive is not connected, the token
