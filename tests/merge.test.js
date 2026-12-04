@@ -247,6 +247,21 @@ test("an explicit merge only trusts a newer backup as a descendant", () => {
   assert.equal(mergeBaseFor(null, "2026-11-19T10:00:00Z", "2026-11-20T10:00:00Z"), null);
 });
 
+test("an explicit merge keeps local-only videos even against a newer backup", () => {
+  const base = shelf([video("a"), video("b")]);
+  const mine = shelf([video("a"), video("b")]);
+  const newer = shelf([video("a", { note: "from the other machine" })]);
+
+  const result = mergeShelves(base, mine, newer, { deletions: "keep" });
+  assert.deepEqual(result.shelf.videos.map((item) => item.youtubeID), ["a", "b"]);
+  assert.equal(result.stats.deleted, 0);
+  assert.equal(result.shelf.videos[0].note, "from the other machine");
+
+  const opened = mergeShelves(base, mine, newer);
+  assert.deepEqual(opened.shelf.videos.map((item) => item.youtubeID), ["a"]);
+  assert.equal(opened.stats.deleted, 1);
+});
+
 test("merging an older backup keeps videos it never had", () => {
   const base = shelf([video("a"), video("b", { note: "recent" })]);
   const mine = shelf([video("a"), video("b", { note: "recent" })]);

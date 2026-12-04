@@ -79,8 +79,9 @@ start editing.
   combines a backup with the open shelf instead of replacing it — no unsaved
   edits required. A newer backup is merged against the loaded base, so its
   changes apply without prompting; an older or differently dated file is merged
-  as a union: videos are added and never deleted, and differing fields are asked
-  one at a time. The merge is one undo step.
+  as a union. Either way an explicit merge never deletes: videos and courses
+  that only exist on this side stay, and differing fields are asked one at a
+  time. The merge is one undo step.
 - **Quick backup:** one click saves a timestamped `-web.json` straight to the
   selected Google Drive folder, or to Drive when connected. It appears only when
   a destination is set up; otherwise use **Export backup**.

@@ -424,7 +424,7 @@ function mergeIncoming(parsed, text, name) {
   const current = shelfFromStore(state.store);
   const incoming = shelfFromParsed(parsed);
   const base = mergeBaseFor(state.base, state.baseExportedAt, parsed.exportedAt);
-  const result = mergeShelves(base, current, incoming);
+  const result = mergeShelves(base, current, incoming, { deletions: "keep" });
   const changed = result.stats.added + result.stats.updated + result.stats.deleted;
   if (!changed && !result.conflicts.length) {
     toast("That backup has no changes to merge.");

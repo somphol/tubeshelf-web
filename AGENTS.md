@@ -273,10 +273,12 @@ Flow: `parseBackup → createStore → render → mutate → scheduleDraft/expor
   when Drive is configured, else the picker, mirroring **Open…**.
   The ancestor comes from `mergeBaseFor` (in `merge.js`): `state.base` only when
   the incoming `exportedAt` is newer than `state.baseExportedAt`, otherwise `null`.
-  An older or undated file therefore merges as a union — videos and courses are
-  added and never deleted, and differing fields are asked — which prevents the
-  3-way "deletion" reading of a file that simply predates the shelf. Do not make
-  an older file delete rows; do not merge without a review when fields differ.
+  The merge also passes `{ deletions: "keep" }`: a video or course that exists
+  only on this side stays, because another machine's file cannot prove it was
+  deleted. Opening a backup keeps the default `"apply"`, so a real Mac-side
+  deletion still lands. An older or undated file therefore merges as a union.
+  Do not make an explicit merge delete rows; do not merge without a review when
+  fields differ.
 - **Search re-renders must restore focus and caret.** Both `#search` and
   `#sidebar-search` rebuild their input on every input event. Capture
   `selectionStart/End`, render, then focus the new node and call

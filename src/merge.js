@@ -284,8 +284,13 @@ export function mergeBaseFor(base, baseExportedAt, incomingExportedAt) {
 /**
  * Merge `theirs` into `mine` using `base` as the common ancestor.
  * Returns the default-merged shelf plus conflict groups for the review UI.
+ *
+ * `deletions: "keep"` is the explicit-merge rule: a thing that exists only on
+ * this side stays, because another machine's file cannot prove it was deleted.
+ * Opening a backup keeps `"apply"`, so a real Mac-side deletion still lands.
  */
-export function mergeShelves(baseShelf, mineShelf, theirShelf) {
+export function mergeShelves(baseShelf, mineShelf, theirShelf, { deletions = "apply" } = {}) {
+  const keepLocalOnly = deletions === "keep";
   const base = normalizeShelf(baseShelf);
   const mine = normalizeShelf(mineShelf) || EMPTY_SHELF;
   const theirs = normalizeShelf(theirShelf) || EMPTY_SHELF;
@@ -325,7 +330,12 @@ export function mergeShelves(baseShelf, mineShelf, theirShelf) {
       videos.push(current);
       stats.kept += 1;
     } else if (sameValues(values(original), values(current))) {
-      stats.deleted += 1;
+      if (keepLocalOnly) {
+        videos.push(current);
+        stats.kept += 1;
+      } else {
+        stats.deleted += 1;
+      }
     } else {
       videos.push(current);
       conflicts.push(videoPresence("deleted-in-backup", current, null));
@@ -390,7 +400,12 @@ export function mergeShelves(baseShelf, mineShelf, theirShelf) {
       playlists.push(current);
       stats.kept += 1;
     } else if (samePlaylist(original, current)) {
-      stats.deleted += 1;
+      if (keepLocalOnly) {
+        playlists.push(current);
+        stats.kept += 1;
+      } else {
+        stats.deleted += 1;
+      }
     } else {
       playlists.push(current);
       conflicts.push(playlistConflict("deleted-in-backup", current, null));
