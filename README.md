@@ -102,7 +102,8 @@ start editing.
 - **Local snapshots** when Drive is unavailable: hourly, change-only, newest 24,
   with Open / Download / Delete and a Snapshot now action.
 - Drive-first landing when configured, with **From this computer…** always beside
-  it.
+  it. **Backups** shows the one shared folder (name + ID) and links to it in
+  Drive, so two machines can confirm they resolve the same folder.
 - **⌘S** export, **⌘N** add, **⌘F** search, **⌘Z** undo, **Esc** close.
 - Mobile-width layout for quick edits.
 

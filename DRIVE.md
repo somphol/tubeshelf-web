@@ -131,6 +131,24 @@ The client ID is public. There is no client secret in a browser token flow.
 - The current session is also kept as a local copy; reloading reopens it with a
   Keep/Forget banner.
 
+## Which folder do both machines use?
+
+Automatic mode resolves one folder by name, so every machine signed into the
+same Google account lands in the same place:
+
+1. The folder ID this browser used last (stored locally) is verified first, so a
+   later duplicate cannot move it.
+2. Otherwise a top-level `My Drive/TubeShelf Backups` folder is used — the one
+   the Mac app writes.
+3. If none exists, the app creates it at the top level of My Drive.
+4. If several folders share the name, the oldest one wins (then the lowest ID),
+   so two machines with no history choose the same record.
+
+**Backups** shows the resolved folder name and ID with an **Open in Drive**
+link. If two machines ever show different IDs, they are writing to different
+folders; pick the one containing your backups in Drive for Desktop and point the
+other machine at it, or rename/remove the stray duplicate.
+
 ## Token lifetime
 
 Google Identity Services returns a short-lived access token (about an hour). No

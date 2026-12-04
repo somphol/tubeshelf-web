@@ -11,11 +11,24 @@ import {
   multipartBody,
   scopeForMode,
   autoSavePlan,
+  pickFolder,
   AUTO_SAVE_INTERVAL,
   AUTO_SAVE_QUIET,
   DRIVE_SCOPE_FILE,
   DRIVE_SCOPE_FULL,
 } from "../src/drive.js";
+
+test("the shared folder resolves to the same record on every machine", () => {
+  const original = { id: "folder-b", createdTime: "2026-01-01T00:00:00Z" };
+  const duplicate = { id: "folder-a", createdTime: "2026-06-01T00:00:00Z" };
+  assert.equal(pickFolder([duplicate, original]), original, "the oldest folder wins");
+
+  const first = { id: "folder-b" };
+  const second = { id: "folder-a" };
+  assert.equal(pickFolder([first, second]), second, "missing dates fall back to the id");
+
+  assert.equal(pickFolder([]), null);
+});
 
 test("names distinguish manual, autosave and local files", () => {
   const date = new Date(2026, 10, 15, 13, 0, 0);
@@ -88,9 +101,27 @@ test("ensureFolder lists then creates only when missing", async () => {
   const drive = new Drive("token", { fetchImpl });
   const folder = await drive.ensureFolder("TubeShelf Backups");
   assert.equal(folder.id, "folder-1");
-  assert.equal(calls.length, 2);
-  assert.equal(calls[1].options.method, "POST");
-  assert.match(calls[1].options.body, /"mimeType":"application\/vnd\.google-apps\.folder"/);
+  assert.equal(calls.length, 3, "top-level lookup, fallback lookup, create");
+  assert.match(decodeURIComponent(calls[0].url).replaceAll("+", " "), /'root' in parents/);
+  assert.equal(calls[2].options.method, "POST");
+  assert.match(calls[2].options.body, /"mimeType":"application\/vnd\.google-apps\.folder"/);
+});
+
+test("ensureFolder keeps the folder this browser already used", async () => {
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(String(url));
+    return response({
+      id: "folder-9",
+      name: "TubeShelf Backups",
+      mimeType: "application/vnd.google-apps.folder",
+      trashed: false,
+    });
+  };
+  const drive = new Drive("token", { fetchImpl });
+  const folder = await drive.ensureFolder("TubeShelf Backups", "folder-9");
+  assert.equal(folder.id, "folder-9");
+  assert.equal(calls.length, 1, "a stored folder is verified, not re-listed");
 });
 
 test("listFolder follows nextPageToken and download/delete hit the right paths", async () => {

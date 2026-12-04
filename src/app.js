@@ -3319,7 +3319,7 @@ async function connectDrive({ intent = "manage" } = {}) {
     const client = new Drive(auth.token);
 
     if (settings.mode === "full") {
-      const folder = await client.ensureFolder(settings.folderName);
+      const folder = await client.ensureFolder(settings.folderName, state.drive.folderId);
       state.drive.folderId = folder.id;
       state.drive.folderName = folder.name;
     } else if (!state.drive.folderId) {
@@ -3710,6 +3710,19 @@ function renderDriveBody() {
     }),
     state.drive.message ? el("span", { class: "drive-hint", text: state.drive.message }) : null
   ));
+
+  if (isConnected && state.drive.folderId) {
+    body.append(el("div", { class: "drive-hint" },
+      `Shared folder: ${state.drive.folderName || settings.folderName} · id ${state.drive.folderId.slice(0, 8)}… `,
+      el("a", {
+        href: `https://drive.google.com/drive/folders/${encodeURIComponent(state.drive.folderId)}`,
+        target: "_blank",
+        rel: "noreferrer noopener",
+        text: "Open in Drive",
+      }),
+      " · every device signed into this Google account resolves the same folder."
+    ));
+  }
 
   if (!configured()) {
     body.append(el("div", { class: "drive-hint" },

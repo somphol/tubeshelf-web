@@ -152,8 +152,18 @@ Flow: `parseBackup → createStore → render → mutate → scheduleDraft/expor
   `My Drive/TubeShelf Backups`, and this app in Automatic mode using the same
   folder. That makes web edits appear in the Mac's local Drive folder with no
   download or upload. Picker/`drive.file` may not list Mac-created files, so
-  Automatic is the reliable cross-device mode. Keep the folder name identical and
-  one writer at a time; timestamps are the history.
+  Automatic is the reliable cross-device mode. Several machines may write; the
+  autosave push and the five-minute merge poll reconcile them, and timestamps
+  are the history.
+- **One folder, resolved deterministically.** `Drive.ensureFolder(name, existingId)`
+  first verifies the folder ID stored in `tubeshelf-rw-drive-state` (a deleted or
+  trashed folder falls through), then looks for a top-level `My Drive/<name>`
+  folder, then any folder with that name. Duplicates pick the oldest
+  `createdTime`, then the lowest id (`pickFolder`), so two machines with no
+  history agree. Creation sets `parents: ["root"]`. The Backups panel shows the
+  resolved name and folder ID with an **Open in Drive** link; if two machines
+  ever disagree, that ID is the check. Never hard-code a folder ID: ids differ
+  per Google account and would break every other user.
 - **Two Drive modes, explicit scope.** Picker + `drive.file` is least access;
   Automatic uses full `drive` to find/create `TubeShelf Backups`. The token is
   memory-only with a ~1h lifetime; no refresh token or backend. Changing mode or

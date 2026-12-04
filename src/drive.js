@@ -9,6 +9,7 @@ export const DRIVE_SCOPE_FULL = "https://www.googleapis.com/auth/drive";
 const SETTINGS_KEY = "tubeshelf-rw-drive";
 const STATE_KEY = "tubeshelf-rw-drive-state";
 const API = "https://www.googleapis.com/drive/v3";
+const FOLDER_MIME = "application/vnd.google-apps.folder";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
 
 export class DriveError extends Error {
@@ -126,6 +127,18 @@ export function autoSavePlan({
     localDue: !driveReady && localFallbackDue,
     localFallbackDue,
   };
+}
+
+/** Deterministic folder choice across machines: oldest, then id. */
+export function pickFolder(folders = []) {
+  return folders
+    .slice()
+    .sort((left, right) => {
+      const leftAt = Date.parse(left?.createdTime || "") || Number.MAX_SAFE_INTEGER;
+      const rightAt = Date.parse(right?.createdTime || "") || Number.MAX_SAFE_INTEGER;
+      if (leftAt !== rightAt) return leftAt - rightAt;
+      return String(left?.id || "").localeCompare(String(right?.id || ""));
+    })[0] || null;
 }
 
 export function latestFile(files) {
@@ -269,7 +282,7 @@ export class Drive {
     do {
       const params = new URLSearchParams({
         q: query,
-        fields: "nextPageToken,files(id,name,modifiedTime,parents,size,mimeType)",
+        fields: "nextPageToken,files(id,name,modifiedTime,parents,size,mimeType,createdTime)",
         orderBy: "modifiedTime desc",
         pageSize: String(pageSize),
         spaces: "drive",
@@ -283,16 +296,44 @@ export class Drive {
     return files;
   }
 
-  async ensureFolder(name) {
+  async getFile(fileId) {
+    return this.request(
+      `${API}/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,trashed,createdTime`
+    ).then((response) => response.json());
+  }
+
+  /**
+   * Resolve the one shared folder, deterministically.
+   *
+   * Prefer the folder this browser used last (so a stray duplicate cannot move
+   * it), then a top-level folder called `name` (the Mac writes to
+   * My Drive/<name>), then any folder with that name. Duplicates pick the oldest
+   * by createdTime, then by id, so two machines without history agree.
+   */
+  async ensureFolder(name, existingId = null) {
+    if (existingId) {
+      try {
+        const current = await this.getFile(existingId);
+        if (current?.id === existingId && !current.trashed && current.mimeType === FOLDER_MIME) {
+          return current;
+        }
+      } catch {
+        // Deleted or unreadable: fall through to the name lookup.
+      }
+    }
     const safe = String(name).replace(/'/g, "\\'");
-    const found = await this.listFiles(
-      `name='${safe}' and mimeType='application/vnd.google-apps.folder' and trashed=false`
+    const root = await this.listFiles(
+      `name='${safe}' and mimeType='${FOLDER_MIME}' and trashed=false and 'root' in parents`
     );
-    if (found.length) return found[0];
+    const found = root.length
+      ? root
+      : await this.listFiles(`name='${safe}' and mimeType='${FOLDER_MIME}' and trashed=false`);
+    const chosen = pickFolder(found);
+    if (chosen) return chosen;
     const response = await this.request(`${API}/files`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, mimeType: "application/vnd.google-apps.folder" }),
+      body: JSON.stringify({ name, mimeType: FOLDER_MIME, parents: ["root"] }),
     });
     return response.json();
   }
